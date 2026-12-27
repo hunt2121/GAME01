@@ -1,0 +1,58 @@
+name: iOS
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: { group: ios-${{ github.ref }}, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  perevirka:
+    name: Перевірка гри
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: build-test/_deps, key: sdl-3.4.22-linux }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+      - run: cmake -S . -B build-test -G Ninja -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF && cmake --build build-test
+      - run: mkdir -p znimky && ./build-test/gametest 2556 1179 3 59 59 21 0 znimky/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: znimky-perevirka, path: znimky }
+  ios:
+    name: Програма для iPhone
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version
+      - name: Збірка для iPhone
+        run: |
+          cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build build-ios --config Release --target GAME01 -- CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet
+      - name: Пакет IPA без підпису
+        run: |
+          APP=$(find build-ios -name GAME01.app -type d | head -1)
+          test -f "$APP/assets/world/map.txt" && test -f "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist"; du -sh "$APP"; ls "$APP"
+          mkdir -p out/Payload && cp -R "$APP" out/Payload/ && (cd out && zip -qry GAME01.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with: { name: GAME01-ipa, path: out/GAME01.ipa }
+      - name: Збірка для симулятора
+        run: |
+          cmake -S . -B build-sim -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build build-sim --config Release --target GAME01 -- -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Запуск у симуляторі
+        run: |
+          APP=$(find build-sim -name GAME01.app -type d | head -1)
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9] Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl list devices available | grep "$UDID"
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p sim
+          xcrun simctl launch --console-pty "$UDID" com.hunt2121.game01 --args --demo > sim/log.txt 2>&1 &
+          sleep 25; xcrun simctl io "$UDID" screenshot sim/1.png; sleep 6; xcrun simctl io "$UDID" screenshot sim/2.png
+          cat sim/log.txt | tail -20
+          xcrun simctl spawn "$UDID" launchctl list | grep game01
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: symuliator, path: sim }

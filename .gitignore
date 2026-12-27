@@ -1,0 +1,8 @@
+build*/
+znimky/
+.DS_Store
+xcuserdata/
+*.ipa
+*.p12
+*.mobileprovision
+__pycache__/
