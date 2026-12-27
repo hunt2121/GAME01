@@ -23,6 +23,7 @@ jobs:
   ios:
     name: Програма для iPhone
     runs-on: macos-26
+    permissions: { contents: write }   # лише щоб покласти готовий IPA в гілку zbirky
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version
@@ -38,6 +39,13 @@ jobs:
           mkdir -p out/Payload && cp -R "$APP" out/Payload/ && (cd out && zip -qry GAME01.ipa Payload)
       - uses: actions/upload-artifact@v4
         with: { name: GAME01-ipa, path: out/GAME01.ipa }
+      - name: IPA у гілку zbirky
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir z && cp out/GAME01.ipa z/ && cd z
+          git init -q -b zbirky && git add GAME01.ipa
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "IPA з ${GITHUB_SHA::7}, запуск $GITHUB_RUN_ID"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" zbirky
       - name: Збірка для симулятора
         run: |
           cmake -S . -B build-sim -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_ARCHITECTURES=arm64
