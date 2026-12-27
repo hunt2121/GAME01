@@ -25,7 +25,7 @@ struct DayNight {
     }
     // Колір повітря. Увечері шлях до ночі йде через теплий захід, на світанку через рожевий.
     Col air() const {
-        constexpr Col day{1, 1, 1}, night{.42f, .50f, .70f}, sunset{1.04f, .74f, .60f}, dawn{.90f, .74f, .80f};
+        constexpr Col day{1, 1, 1}, night{.20f, .26f, .50f}, sunset{1.04f, .74f, .60f}, dawn{.90f, .74f, .80f};
         float d = dark(); const Col& m = t < DAY + DUSK ? sunset : dawn;
         auto f = [&](float a, float b, float c) { return a * (1 - d) * (1 - d) + 2 * b * d * (1 - d) + c * d * d; };
         return {f(day.r, 2 * m.r - (day.r + night.r) / 2, night.r), f(day.g, 2 * m.g - (day.g + night.g) / 2, night.g), f(day.b, 2 * m.b - (day.b + night.b) / 2, night.b)};

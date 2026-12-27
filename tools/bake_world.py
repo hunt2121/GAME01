@@ -18,7 +18,7 @@ X=np.arange(W); cy=OY+136+13*np.sin((X-OX)/62+.6)+4*np.sin((X-OX)/21); Y=np.aran
 wid=13*np.clip(np.minimum(X-(IN[0]-40),IN[2]+40-X)/46.,-1.2,1); dd=np.abs(Y-cy[None])-(wid[None]+noise(9,5)*7*(wid[None]>0))
 a[dd<0]=[122,104,80]; a[(dd>=-2)&(dd<0)]=[100,86,68]; a[(dd<-4)&(noise(6,8)>.66)]=[134,116,90]
 # до лісу земля темнішає
-edge=np.maximum.reduce([IN[0]-XX,XX-IN[2],IN[1]-YY,YY-IN[3]]); dk=np.clip((edge+18+14*(noise(14,9)-.5))/60.,0,1); dk=np.floor(dk*5+(B8[YY%8,XX%8]*.9))/5; a*=(1-.5*np.clip(dk,0,1))[...,None]
+edge=np.maximum.reduce([IN[0]-XX,XX-IN[2],IN[1]-YY,YY-IN[3]]); dk=np.clip((edge+18+14*(noise(14,9)-.5))/60.,0,1); a*=(1-.5*np.clip(dk,0,1))[...,None]
 im=Image.fromarray(np.dstack([a.astype('uint8'),np.full((H,W),255,'uint8')]),'RGBA').copy(); p=im.load(); d=ImageDraw.Draw(im)
 onpath=lambda x,y:abs(y-cy[min(W-1,max(0,int(x)))])<=21 and IN[0]-45<x<IN[2]+45
 for _ in range(44):
@@ -161,10 +161,12 @@ open(f'{OUT}/map.txt','w').write('# карта світу, усі числа в 
 gain(im).convert('RGB').save(f'{OUT}/ground.png'); print('ground',im.size,'дерев',sum('tree' in m for m in M))
 pack([(k,s if k in NOGAIN else gain(s),f) for k,(s,f) in SPR.items()]+[(k,s,f) for k,(s,f) in EM.items()],512,'sprites')
 # ---------- світло
-def light(rad,v,pw,name,K=9):
-    s=2*rad+1; yy,xx=np.mgrid[:s,:s]; q=np.hypot(xx-rad,(yy-rad)*1.2)/rad; L=v*np.clip(1-q,0,1)**pw; L=np.clip(np.floor(L*K+B8[yy%8,xx%8]*.9)/K,0,1); o=np.zeros((s,s,4),'uint8'); o[...,0]=L*.712*255; o[...,1]=L*.524*255; o[...,3]=255; Image.fromarray(o).save(f'{OUT}/{name}.png')
-light(118,1.0,1.25,'light_lamp'); light(64,.55,1.15,'light_hero')
-yy,xx=np.mgrid[:197,:426]; v=np.hypot((xx-213)/(426*.62),(yy-98.5)/(197*.78)); vv=np.clip((1.12-.42*np.floor(np.clip(v,0,1.3)**2*8+B8[yy%8,xx%8])/8)/1.05,.55,1); Image.fromarray(np.dstack([vv*0]*3+[(1-vv)*255]).astype('uint8')).save(f'{OUT}/vignette.png')
+# без крапок: рівний перехід. WARM — різниця між світлом ліхтаря й ніччю, поділена на 1,46 / 1,05 / 1
+WARM=((1.40-.20)/1.46,(1.00-.26)/1.05,.64-.50)
+def light(rad,v,pw,name):
+    s=2*rad+1; yy,xx=np.mgrid[:s,:s]; q=np.hypot(xx-rad,(yy-rad)*1.2)/rad; L=v*np.clip(1-q,0,1)**pw; t=np.clip(1-q,0,1); L=v*(t*t*(3-2*t))**pw; o=np.zeros((s,s,4),'uint8'); o[...,0]=np.round(L*WARM[0]*255); o[...,1]=np.round(L*WARM[1]*255); o[...,2]=np.round(L*WARM[2]*255); o[...,3]=255; Image.fromarray(o).save(f'{OUT}/{name}.png')
+light(112,1.0,1.0,'light_lamp'); light(60,.42,1.0,'light_hero')
+yy,xx=np.mgrid[:197,:426]; v=np.hypot((xx-213)/(426*.62),(yy-98.5)/(197*.78)); vv=np.clip((1.12-.42*np.clip(v,0,1.3)**2)/1.05,.55,1); Image.fromarray(np.dstack([vv*0]*3+[(1-vv)*255]).astype('uint8')).save(f'{OUT}/vignette.png')
 # ---------- герой: усі пози в одному аркуші, обрізані
 F=[]; SH=(74,80,79)
 def frames(path,cw,ch,fx,fy,name,cnt=None):

@@ -8,8 +8,6 @@ static const float T_AXE[] = {160, 50, 60, 70, 250, 100, 150}, T_SCYTHE[] = {180
 static const float T_IDLE[] = {200, 160, 200, 880};
 static constexpr float WALK = 34, RUN = 72, WALK_FRAME = .12f, RUN_FRAME = .08f, BLINK = 7, BLINK_LEN = .14f;
 
-static float pseudo(int i) { float v = std::sin(i * 127.1f + 11.7f) * 43758.5453f; return v - std::floor(v); }
-
 bool World::load(Gfx& g) {
     if (!spr_.load(g, "world/sprites") || !heroSh_.load(g, "world/hero")) return false;
     ground_ = g.load("world/ground.png"); lamp_ = g.load("world/light_lamp.png"); heroL_ = g.load("world/light_hero.png"); vig_ = g.load("world/vignette.png", true);
@@ -24,10 +22,6 @@ bool World::load(Gfx& g) {
     for (int i = 0; i < 2; ++i) { std::string b = "bat" + std::to_string(i); bat_[i] = spr_.id(b); batW_[i] = spr_.id(b + "_w"); batE_[i] = spr_.id(b + "_e"); }
     for (int i = 0; i < 16; ++i) sh_[i] = spr_.id("sh" + std::to_string(i));
     loadMap();
-    for (int i = 0; i < 26 * int(lights_.size()); ++i) {
-        Vec2 l = lights_[size_t(i) % lights_.size()];
-        motes_.push_back({{l.x + (pseudo(i) - .5f) * 170, l.y + (pseudo(i + 500) - .4f) * 90}, pseudo(i + 900) * 6.28f, .3f + pseudo(i + 77) * .6f, 3 + pseudo(i + 33) * 7});
-    }
     order_.reserve(objs_.size() + plots_.size() + foes_.size() + 1);
     return ground_ && lamp_ && heroL_ && vig_;
 }
@@ -285,7 +279,7 @@ void World::draw(Gfx& g, int W, int H, float al) {
     g.to(scene);
     g.draw(light_, {0, 0, float(lw), float(lh)}, {cx * k - v_.camPx.x, cy * k - v_.camPx.y, lw * k, lh * k}, {}, Blend::Mul);
     g.boost({0, 0, float(W), float(H)}, {.46f, .05f, 0, 0});
-    if (dark > 0) g.fill({0, 0, float(W), float(H)}, Col{.012f * dark, .02f * dark, .047f * dark, 1}, Blend::Add);
+    if (dark > 0) g.fill({0, 0, float(W), float(H)}, Col{.004f * dark, .010f * dark, .035f * dark, 1}, Blend::Add);
 
     // те, що світиться саме
     for (const Item3& o : order_) {
@@ -297,11 +291,6 @@ void World::draw(Gfx& g, int W, int H, float al) {
         } else if (o.kind == 3 && heroOn) sprite(g, heroSh_, heroSprite(true), hp.x, hp.y, Col{1, .95f, .84f, 1}.alpha(1 - fall));
     }
     auto dot = [&](float x, float y, float w, float h, Col c) { g.fill({std::round(x) * k - v_.camPx.x, std::round(y) * k - v_.camPx.y, w * k, h * k}, c); };
-    if (lampOn > 0) for (const Mote& m : motes_) {
-        float t = clock_ * m.sp + m.t, x = m.c.x + std::cos(t) * m.r * 1.6f, y = m.c.y + std::sin(t * 1.3f) * m.r;
-        if (x < cx || y < cy || x > cx + v_.w || y > cy + v_.h) continue;
-        dot(x, y, 1, 1, hex(0xffe2a0, lampOn * (.25f + .55f * clamp01(std::sin(t * 2.3f) * .5f + .5f))));
-    }
     // здоров'я видно лише в зачепленого ворога
     for (const Enemy& e : foes_) if (e.show > 0 && e.dead <= 0) {
         Vec2 q = mix(e.pp, e.p, al); float x = q.x - 8, y = q.y - (e.bat ? 24 : 17), w = std::round(16 * clamp01(e.hp / e.maxHp)), a = clamp01(e.show);
@@ -333,7 +322,7 @@ void World::restore() {
         else if (k == "hearts") { l >> hearts; hearts = std::clamp(hearts, 1, 5); }
         else if (k == "stamina") { l >> stamina; stamina = clamp01(stamina); }
         else if (k == "day") { l >> day.t >> day.date; if (!(day.t >= 0 && day.t < DayNight::TOTAL)) day.t = 0; }
-        else if (k == "sel") { l >> sel; sel = std::clamp(sel, 0, ItemCount - 1); }
+        else if (k == "sel") { l >> sel; sel = std::clamp(sel, 0, ITEM_KINDS - 1); }
         else if (k == "count") for (int& c : count) { l >> c; c = std::clamp(c, 0, 999); }
         else if (k == "plot" && n < plots_.size()) { Plot& p = plots_[n++]; int s = p.state; if (l >> s >> p.wet >> p.t) p.state = std::clamp(s, 0, 5); }
     }

@@ -4,7 +4,7 @@
 #include "daynight.h"
 #include <array>
 
-enum Item { Can, Hoe, Axe, Scythe, Seeds, Pumpkin, Bread, ItemCount };
+enum Item { Can, Hoe, Axe, Scythe, Seeds, Pumpkin, Bread, ITEM_KINDS };
 enum Dir { Down, Left, Right, Up };
 
 struct Actions {             // що хоче гравець; звідки прийшло (дотик, клавіші), світ не знає
@@ -25,7 +25,7 @@ public:
 
     int hearts = 5; float stamina = 1;
     int sel = Can;
-    std::array<int, ItemCount> count{1, 1, 1, 1, 12, 4, 2};
+    std::array<int, ITEM_KINDS> count{1, 1, 1, 1, 12, 4, 2};
     DayNight day;
     int hapticQueue = 0;     // 1 легко, 2 середньо, 3 сильно; забирає гра
     Tex scene;               // куди малювати (порожня: на екран)
@@ -43,7 +43,6 @@ private:
     struct Enemy { bool bat; Vec2 home, p, pp, v; float hp, maxHp, flash, show, stun, dead, t; };
     struct Clip { int first[4]; int n; };
     struct Weapon { Clip clip; const float* t; int n; float reach, arc, dmg, push, cost; int hitFrom, hitTo; };
-    struct Mote { Vec2 c; float t, sp, r; };
 
     void loadMap();
     void moveBy(Vec2& p, Vec2 d, float r);
@@ -63,7 +62,6 @@ private:
     std::vector<Plot> plots_;
     std::vector<Enemy> foes_;
     std::vector<Vec2> lights_, beds_;
-    std::vector<Mote> motes_;
     struct Item3 { float y; int kind, i; };
     std::vector<Item3> order_;
     Rf walk_;

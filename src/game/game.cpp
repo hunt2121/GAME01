@@ -2,8 +2,8 @@
 #include "../platform/platform.h"
 #include <cstdio>
 
-static const char* ICON[ItemCount] = {"liika", "motyka", "sokyra", "kosa", "nasinnia", "harbuz", "khlib"};
-static const float ICON_K[ItemCount] = {.72f, .68f, .68f, .66f, .70f, .72f, .70f};
+static const char* ICON[ITEM_KINDS] = {"liika", "motyka", "sokyra", "kosa", "nasinnia", "harbuz", "khlib"};
+static const float ICON_K[ITEM_KINDS] = {.72f, .68f, .68f, .66f, .70f, .72f, .70f};
 static const Col DIMMED{.72f, .73f, .74f, 1};
 
 bool Game::init(void* r) {
@@ -42,8 +42,8 @@ void Game::layout() {
     l.pause = {l.R - l.rTop, l.T + 36}; l.map = {l.pause.x - 2 * l.rTop - 2, l.T + 36};
     // пояс по центру; на вузькому екрані комірки трохи менші
     float a = (set_.leftHanded ? l.dash.x + 28 : l.stick.x + l.stickR) + 8, b = (set_.leftHanded ? l.stick.x - l.stickR : l.dash.x - 28) - 8;
-    l.cell = std::clamp((b - a - 16) / float(ItemCount), 36.f, 48.f);
-    float w = l.cell * float(ItemCount) + 16, x = std::clamp(l.W / 2 - w / 2, a, std::max(a, b - w));
+    l.cell = std::clamp((b - a - 16) / float(ITEM_KINDS), 36.f, 48.f);
+    float w = l.cell * float(ITEM_KINDS) + 16, x = std::clamp(l.W / 2 - w / 2, a, std::max(a, b - w));
     l.belt = {x, l.B - 48, w, 46};
 }
 void Game::touch(long long id, Phase ph, float xp, float yp) {
@@ -64,7 +64,7 @@ void Game::handleHud() {
             float best = 9; f.owner = None;
             for (auto& q : z) { float d = (f.p - q.c).len() - q.r; if (d < best && d < 8) { best = d; f.owner = q.o; } }
             if (f.owner == None || best > 0) if (Rf r{l.belt.x, l.belt.y - 8, l.belt.w, l.belt.h + 16}; r.has(f.p)) {
-                f.owner = BeltB; int i = std::clamp(int((f.p.x - l.belt.x - 8) / l.cell), 0, ItemCount - 1);
+                f.owner = BeltB; int i = std::clamp(int((f.p.x - l.belt.x - 8) / l.cell), 0, ITEM_KINDS - 1);
                 if (i != world_.sel) { world_.sel = i; buzz(1); }
             }
             if (f.owner == Main) useNow_ = true;
@@ -152,9 +152,9 @@ void Game::drawHud() {
     ui_.disc(l.pause, l.rTop, D - .05f, press_[PauseB]); ui_.icon("pauza", l.pause, 1, pal::bone);
     // пояс
     ui_.panel(l.belt, 11, D + .07f);
-    for (int i = 0; i < ItemCount; ++i) {
+    for (int i = 0; i < ITEM_KINDS; ++i) {
         bool on = i == world_.sel; Vec2 c{l.belt.x + 8 + l.cell * (i + .5f), l.belt.y + 22 - (on ? 6.f : 0.f)};
-        static const Vec2 off[ItemCount] = {{0, 0}, {0, 0}, {0, 1}, {1, 0}, {0, 0}, {0, -1}, {0, 0}};
+        static const Vec2 off[ITEM_KINDS] = {{0, 0}, {0, 0}, {0, 1}, {1, 0}, {0, 0}, {0, -1}, {0, 0}};
         float fit = std::min(1.f, l.cell / 46);
         ui_.icon(ICON[i], c + off[i], ICON_K[i] * fit * (on ? 1.08f : 1.f), on ? Col{} : DIMMED, on);
         if (on) ui_.round({c.x - 11, l.belt.y + 41.5f, 22, 2.4f}, 1.2f, pal::amber);
