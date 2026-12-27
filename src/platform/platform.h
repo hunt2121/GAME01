@@ -21,4 +21,5 @@ void setFps(int fps);     // 60 або 120
 float memoryMB();
 enum class Haptic { Light, Medium, Heavy };
 void haptic(Haptic h);
+void keyboard(bool on);   // екранна клавіатура
 }  // namespace plat

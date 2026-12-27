@@ -103,6 +103,9 @@ for sr in(3,5,6,7,8,9,15):
         for x in range(s.width):
             if ((x-c[0]-0)/(sr+3))**2+((y-c[1])/(sr*.28+1.4))**2<=1: q[x,y]=(20,24,38,107)
     reg(f'sh{sr}',s,(c[0]-2,c[1]))
+vo=Image.open(f'{UI}/a/crow.png').convert('RGBA'); reg('voron',vo,(vo.width//2,vo.height-1))
+st=Image.open(f'{K_}/zbroya/strila.png').convert('RGBA')
+for dr,im_ in(('r',st),('l',st.transpose(0)),('d',st.transpose(4)),('u',st.transpose(2))): SPR['strila_'+dr]=(im_,(im_.width//2,im_.height//2))
 NOGAIN={k for k in SPR if k.startswith('sh')}
 # світляні частини, які не темніють уночі
 EM={}
@@ -167,6 +170,11 @@ def light(rad,v,pw,name):
     s=2*rad+1; yy,xx=np.mgrid[:s,:s]; q=np.hypot(xx-rad,(yy-rad)*1.2)/rad; L=v*np.clip(1-q,0,1)**pw; t=np.clip(1-q,0,1); L=v*(t*t*(3-2*t))**pw; o=np.zeros((s,s,4),'uint8'); o[...,0]=np.round(L*WARM[0]*255); o[...,1]=np.round(L*WARM[1]*255); o[...,2]=np.round(L*WARM[2]*255); o[...,3]=255; Image.fromarray(o).save(f'{OUT}/{name}.png')
 light(112,1.0,1.0,'light_lamp'); light(60,.42,1.0,'light_hero')
 yy,xx=np.mgrid[:197,:426]; v=np.hypot((xx-213)/(426*.62),(yy-98.5)/(197*.78)); vv=np.clip((1.12-.42*np.clip(v,0,1.3)**2)/1.05,.55,1); Image.fromarray(np.dstack([vv*0]*3+[(1-vv)*255]).astype('uint8')).save(f'{OUT}/vignette.png')
+# ---------- фони меню й вибору героя (без самого героя: його гра малює живим)
+import sceny
+sceny.menu().save(f'{OUT}/../pictures/menu.png'); hero_=Image.open(f'{UI}/a/hero.png').convert('RGBA'); Image.new('RGBA',hero_.size,(0,0,0,0)).save('/tmp/porozhno.png')
+_op=Image.open; sceny.Image=type('I',(),dict(open=staticmethod(lambda p,*a:_op('/tmp/porozhno.png' if str(p).endswith('hero.png') else p,*a)),fromarray=staticmethod(Image.fromarray),new=staticmethod(Image.new)))
+sceny.vybir().save(f'{OUT}/../pictures/vybir.png')
 # ---------- герой: усі пози в одному аркуші, обрізані
 F=[]; SH=(74,80,79)
 def frames(path,cw,ch,fx,fy,name,cnt=None):
@@ -178,16 +186,17 @@ def frames(path,cw,ch,fx,fy,name,cnt=None):
             F.append((f'{name}_{dr}{i}',gain(im_.crop(b)),(fx-b[0],fy-b[1]))); w=c.copy(); k=(c[...,:3]>=250).all(-1)&(c[...,3]>0); w[~k]=0; wi=Image.fromarray(w); b2=wi.getbbox()
             if b2: F.append((f'{name}_{dr}{i}_e',wi.crop(b2),(fx-b2[0],fy-b2[1])))
 frames(f'{K_}/heroi/spokii.png',88,88,44,58,'idle'); frames(f'{K_}/heroi/khodba.png',88,88,44,58,'walk'); frames(f'{K_}/heroi/bih.png',88,88,44,58,'run')
-for n_ in('mech','dvoruchnyi_mech','kyndzhal','sokyra','kosa','spys','molot','luk'): frames(f'{K_}/udary/{n_}.png',168,160,84,96,n_)
+for n_ in('mech','dvoruchnyi_mech','kyndzhal','sokyra','kosa','spys','molot'): frames(f'{K_}/udary/{n_}.png',168,160,84,96,n_)
 # удар на ходу: зброя окремо (A позаду тіла, B спереду), тіло гра бере з бігу або ходьби
 import inspect,zbroia as Zb
 src=inspect.getsource(Zb.view).replace("s=q['s']*A['lun']","s=0").replace("def view(","def _shary(")
 src=src.replace("ImageDraw.Draw(im).ellipse((x-9,y-2,x+9,y+2),fill=SHA+(255,)); ","").replace("    im.alpha_composite(ba,(x-CX,y-GY))\n","    zad=im.copy(); im.paste((0,0,0,0),(0,0,CW,CH))\n").replace("    return im\n","    return zad,im\n")
 exec(src,Zb.__dict__)
-for n_,en in(('Сокира','sokyra'),('Коса','kosa')):
+for n_,en in(('Меч','mech'),('Дворучний меч','dvoruchnyi_mech'),('Кинджал','kyndzhal'),('Сокира','sokyra'),('Коса','kosa'),('Спис','spys'),('Молот','molot'),('Лук','luk')):
     for dr in 'dlru':
         base='r' if dr=='l' else dr; sim=Zb.Hero(base); sim.run_to(2,'st')
-        for i,q_ in enumerate(Zb.plan(n_,base)[:6]):
+        for i,q_ in enumerate(Zb.plan(n_,base)[:-1]):
+            if n_=='Лук': q_=dict(q_,fx=None)   # стрілу гра малює сама, вона летить
             for lay,s in zip('AB',Zb._shary(base,n_,q_,sim.c)):
                 if dr=='l': s=Zb.mirror(s)
                 b=s.getbbox()

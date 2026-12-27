@@ -21,8 +21,8 @@ if(NOT SDL3_FOUND)
 endif()
 
 set(GAME_SRC
-  src/engine/gfx.cpp src/engine/sheet.cpp src/engine/ui.cpp
-  src/game/settings.cpp src/game/world.cpp src/game/game.cpp
+  src/engine/gfx.cpp src/engine/sheet.cpp src/engine/ui.cpp src/engine/audio.cpp
+  src/game/settings.cpp src/game/world.cpp src/game/game.cpp src/game/screens.cpp
   src/platform/sdl_common.cpp)
 
 if(IOS)

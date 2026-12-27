@@ -12,6 +12,7 @@ bool writeText(const std::string& p, const std::string& t) {
     return SDL_SaveFile(tmp.c_str(), t.data(), t.size()) && SDL_RenamePath(tmp.c_str(), p.c_str());
 }
 std::string saveDir() { static const std::string d = [] { char* p = SDL_GetPrefPath("hunt2121", "GAME01"); std::string s(p ? p : ""); SDL_free(p); return s; }(); return d; }
+void keyboard(bool on) { if (!gWindow) return; if (on) SDL_StartTextInput(gWindow); else SDL_StopTextInput(gWindow); }
 void log(const std::string& s) { SDL_Log("%s", s.c_str()); }
 double now() { return double(SDL_GetPerformanceCounter()) / double(SDL_GetPerformanceFrequency()); }
 }  // namespace plat
@@ -27,6 +28,8 @@ void handleEvent(Game& g, const SDL_Event& e) {
         case SDL_EVENT_WILL_ENTER_BACKGROUND: g.background(true); break;
         case SDL_EVENT_DID_ENTER_FOREGROUND: g.background(false); break;
         case SDL_EVENT_TERMINATING: g.background(true); break;
+        case SDL_EVENT_TEXT_INPUT: g.typed(e.text.text); break;
+        case SDL_EVENT_KEY_DOWN: if (e.key.key == SDLK_BACKSPACE) g.backspace(); else if (e.key.key == SDLK_RETURN) g.enter(); break;
         default: break;
     }
 }

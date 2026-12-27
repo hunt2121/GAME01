@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
     if (!gRenderer) { SDL_Log("рендер: %s", SDL_GetError()); return 1; }
     gLoop = [GameLoop new];
     if (!gGame.init(gRenderer)) { SDL_Log("гра не запустилась: бракує ресурсів"); return 1; }
-    if (gDemo) gGame.settings().stats = true;
+    if (gDemo) { gGame.settings().stats = true; gGame.play(); }
     int pw = 0, ph = 0; SDL_GetWindowSizeInPixels(gWindow, &pw, &ph); plat::Insets in = plat::safeArea();
     SDL_Log("екран %dx%d, рендер %s, безпечна зона %.0f %.0f %.0f %.0f, до %d Гц", pw, ph, SDL_GetRendererName(gRenderer), in.l, in.t, in.r, in.b, plat::maxHz());
     SDL_AddEventWatch(watch, nullptr);

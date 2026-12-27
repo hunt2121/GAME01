@@ -19,69 +19,74 @@ int main(int c, char** v) {
     int W = c > 1 ? std::atoi(v[1]) : 2556, H = c > 2 ? std::atoi(v[2]) : 1179; gScale = c > 3 ? float(std::atof(v[3])) : 3;
     gIn = {c > 4 ? float(std::atof(v[4])) : 59, 0, c > 5 ? float(std::atof(v[5])) : 59, c > 6 ? float(std::atof(v[6])) : 21}; gTab = c > 7 && std::atoi(v[7]);
     std::string pre = c > 8 ? v[8] : "/tmp/t_";
-    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen"); SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     if (!SDL_Init(SDL_INIT_VIDEO)) { std::printf("SDL: %s\n", SDL_GetError()); return 1; }
     SDL_Surface* s = SDL_CreateSurface(W, H, SDL_PIXELFORMAT_ARGB8888); SDL_Renderer* r = SDL_CreateSoftwareRenderer(s);
     static Game g; if (!g.init(r)) return 1;
-    if (c > 10) {   // біг з ударами: кадри для відео
-        World& w = g.world(); w.day.t = 300; w.setHero({590, 262}); g.select(Scythe); g.settings().stats = true; double q = 1; int N = std::atoi(v[9]); Vec2 dir[6] = {{1, 0}, {0, -1}, {-1, 0}, {0, 1}, {1, -.6f}, {-1, .5f}};
-        const float SX = (gIn.l + 73) * gScale, SY = H - (gIn.b + 68) * gScale; g.touch(1, Game::Phase::Begin, SX, SY);
-        for (int i = 0; i < N; ++i) {
-            Vec2 d = dir[(i / 40) % 6]; g.touch(1, Game::Phase::Move, SX + d.x * 45 * gScale, SY + d.y * 45 * gScale); w.stamina = 1; w.hearts = 5;
-            if (i % 44 == 12) g.touch(2, Game::Phase::Begin, W - (gIn.r + 49) * gScale, H - (gIn.b + 52) * gScale); if (i % 44 == 16) g.touch(2, Game::Phase::End, W - (gIn.r + 49) * gScale, H - (gIn.b + 52) * gScale);
-            q += 1 / 30.; g.frame(q); SDL_FlushRenderer(r); char n[32]; std::snprintf(n, sizeof n, "k%04d.bmp", i); SDL_SaveBMP(s, (pre + n).c_str());
-        }
-        return 0;
-    }
-    if (c > 9) {   // ціла доба за кілька секунд: кадри для відео
-        g.world().day.t = 300; g.world().setHero({505, 300}); double q = 1; int N = std::atoi(v[9]);
-        for (int i = 0; i < N; ++i) {
-            DayNight& d = g.world().day; d.t = std::fmod(300 + DayNight::TOTAL * float(i) / N, DayNight::TOTAL); d.date = 13;
-            q += 1 / 30.; g.frame(q); SDL_FlushRenderer(r);
-            char n[32]; std::snprintf(n, sizeof n, "k%04d.bmp", i); SDL_SaveBMP(s, (pre + n).c_str());
-        }
-        return 0;
-    }
-    g.world().day.t = 820;   // перші знімки вночі
+    const std::string mode = c > 9 ? v[9] : "";
     double t = 1; float ms = 0; int n = 0, fails = 0;
-    auto run = [&](float sec, double hz = 60) { for (int i = 0, k = int(sec * hz); i < k; ++i) { t += 1 / hz; g.frame(t); ms += g.lastWorkMs(); ++n; } };
-    auto shot = [&](const char* name) { SDL_FlushRenderer(r); SDL_SavePNG(s, (pre + name + ".png").c_str()); };
-    auto check = [&](bool ok, const char* what) { std::printf("%s %s\n", ok ? "  так " : "  НІ  ", what); if (!ok) ++fails; };
-    const float R = W - gIn.r * gScale, B = H - gIn.b * gScale, L = gIn.l * gScale, P = gScale;
-    World& w = g.world(); Vec2 p0 = w.heroPos();
-    run(.3f); shot("1_start");
-    // біг управо джойстиком
-    g.touch(1, Game::Phase::Begin, L + 73 * P, B - 68 * P); g.touch(1, Game::Phase::Move, L + 73 * P + 45 * P, B - 68 * P); run(.5f); shot("2_bih");
-    check(w.heroPos().x > p0.x + 25, "герой біжить управо");
-    g.touch(1, Game::Phase::Move, L + 73 * P + 14 * P, B - 68 * P - 12 * P); run(.4f); shot("3_khodba"); g.touch(1, Game::Phase::End, L, B); run(.1f);
+    auto run = [&](float sec, double hz = 60) { g.noDraw = true; for (int i = 0, k = std::max(1, int(sec * hz)); i < k; ++i) { t += 1 / hz; g.frame(t); } g.noDraw = false; };   // лише логіка: швидко
+    auto draw = [&](int k = 2) { for (int i = 0; i < k; ++i) { t += 1 / 60.; g.frame(t); ms += g.lastWorkMs(); ++n; } };
+    auto shot = [&](const char* name) { draw(); SDL_FlushRenderer(r); SDL_SavePNG(s, (pre + name + ".png").c_str()); };
+    auto check = [&](bool ok, const std::string& what) { std::printf("%s %s\n", ok ? "  так " : "  НІ  ", what.c_str()); if (!ok) ++fails; };
+    const float P = gScale * (gTab ? 1.25f : 1.f), R = W - std::max(gIn.r * gScale, 16 * P), B = H - std::max(gIn.b * gScale, 12 * P), L = std::max(gIn.l * gScale, 16 * P);
+    auto down = [&](int id, float x, float y) { g.touch(id, Game::Phase::Begin, x, y); }; auto up = [&](int id, float x, float y) { g.touch(id, Game::Phase::End, x, y); };
+    auto tap = [&](float x, float y) { down(9, x, y); draw(1); up(9, x, y); draw(1); };
+    World& w = g.world();
+    using S = Game::Screen;
+
+    draw(3); check(g.screen() == S::Menu, "гра відкривається з головного меню"); shot("m1_menu");
+    g.open(S::Choose); shot("m2_vybir"); g.typed("не має друкуватись");
+    { float pw = std::min(190.f, W / P * .3f), y = (gIn.l > 0 ? 0 : 6) + 66.f, h = std::min(304.f, B / P - 2 - y), fy = std::min(y + 158, y + h - 112); tap(R - 4 * P - pw / 2 * P, (fy + 22) * P); }
+    g.typed("Марко"); g.typed("ї"); g.backspace(); shot("m3_imia"); g.enter(); shot("m4_vybir");
+    { float pw = std::min(190.f, W / P * .3f), y = (gIn.l > 0 ? 0 : 6) + 66.f, h = std::min(304.f, B / P - 2 - y); tap(R - 4 * P - pw / 2 * P, (y + h - 34) * P); }
+    check(g.screen() == S::Play && w.name == "Марко", "нова гра з ім'ям «" + w.name + "»"); check(World::hasSave(), "нову гру збережено");
+    w.day.t = 240; Vec2 p0 = w.heroPos(); shot("1_hra");
+    // біг, зупинка
+    down(1, L + 73 * P, B - 68 * P); g.touch(1, Game::Phase::Move, L + 118 * P, B - 68 * P); run(.5f); check(w.heroPos().x > p0.x + 25, "герой біжить управо"); up(1, L, B); run(.1f);
     Vec2 q = w.heroPos(); run(.3f); check((w.heroPos() - q).len() < .01f, "герой зупинився, коли палець прибрали");
-    // збір гарбуза рукою
-    int pk = w.count[Pumpkin]; w.setHero({533, 258}); g.keys({0, -1}, false, false, false); run(.05f); g.keys({}, false, false, false); run(.1f); check(w.handReady(), "гарбуз поруч підсвічено"); shot("4_ruka");
-    g.touch(2, Game::Phase::Begin, R - 109 * P, B - 102 * P); run(.1f); g.touch(2, Game::Phase::End, R - 109 * P, B - 102 * P); run(.1f); check(w.count[Pumpkin] == pk + 1, "гарбуз зібрано");
-    // удар косою біля ворога
-    w.setHero({650, 226}); g.select(Scythe); g.keys({0, -1}, false, false, false); run(.05f); g.keys({}, false, false, false);
-    g.touch(3, Game::Phase::Begin, R - 49 * P, B - 52 * P); run(.27f); shot("5_kosa"); g.touch(3, Game::Phase::End, R - 49 * P, B - 52 * P); run(.8f);
-    // удар на ходу: герой не спиняється, бігти й бити можна водночас двома пальцями
-    w.setHero({420, 330}); w.stamina = 1; g.select(Scythe);
-    g.touch(5, Game::Phase::Begin, L + 73 * P, B - 68 * P); g.touch(5, Game::Phase::Move, L + 73 * P + 45 * P, B - 68 * P); run(.4f);
-    Vec2 h0 = w.heroPos(); run(.3f); float free = (w.heroPos() - h0).len();
-    g.touch(6, Game::Phase::Begin, R - 49 * P, B - 52 * P); run(.05f); g.touch(6, Game::Phase::End, R - 49 * P, B - 52 * P);
-    h0 = w.heroPos(); run(.2f); shot("12_udar_na_khodu"); run(.1f); float hit = (w.heroPos() - h0).len(); std::printf("   за 0,3 с: біг %.1f, біг з ударом %.1f пікселів гри\n", free, hit);
-    check(hit > free * .7f, "під час удару герой біжить далі"); g.touch(5, Game::Phase::End, L, B); run(.6f);
-    // біля краю мапи герой лишається в центрі
-    w.setHero({254, 120}); run(.1f); shot("6_krai");
-    // статистика, 120 кадрів
-    g.settings().stats = true; w.setHero({512, 296}); g.select(Can); run(1.2f, 120); shot("7_stat");
-    // доба: чотири стадії й плавність переходу
-    { DayNight d; float worst = 0, prev = d.dark(); for (int i = 0; i < int(DayNight::TOTAL * 60); ++i) { d.step(1 / 60.f); worst = std::max(worst, std::abs(d.dark() - prev)); prev = d.dark(); }
-      check(worst < .0006f, "перехід день-ніч без стрибків"); check(d.date == 14, "за добу дата зросла на один день"); }
-    g.settings().stats = false; const char* nm[6] = {"d1_den", "d2_vechir", "d3_vechir", "d4_nich", "d5_svitanok", "d6_svitanok"}; float tt[6] = {240, 650, 672, 930, 1372, 1400};
-    for (int i = 0; i < 6; ++i) { w.day.t = tt[i]; run(.05f); shot(nm[i]); }
-    g.settings().stats = true;
-    // пауза дотиком
-    float px = R - 22 * P, py = (gIn.l > 0 ? 36 : 42) * P; g.touch(4, Game::Phase::Begin, px, py); run(.05f); g.touch(4, Game::Phase::End, px, py); run(.05f); check(g.paused(), "кнопка паузи працює");
-    run(.1f); shot("8_ekran"); g.tab = 1; run(.05f); shot("9_zvuk"); g.tab = 2; run(.05f); shot("10_knopky");
-    g.background(true); g.background(false); run(.1f);
-    std::printf("кадр у середньому %.1f мс (програмний рендер, без відеочипа), спрайтів у кадрі %d, викликів %d, пам'ять %.0f МБ\n", ms / n, g.sprites(), g.gfx().drawCalls, plat::memoryMB());
+    // гарбуз рукою
+    w.calm = true;
+    int pk = w.count(Pumpkin); w.setHero({533, 258}); g.keys({0, -1}, false, false, false); run(.05f); g.keys({}, false, false, false); run(.1f); check(w.handReady(), "гарбуз поруч підсвічено");
+    down(2, R - 109 * P, B - 102 * P); run(.1f); up(2, R - 109 * P, B - 102 * P); run(.1f); check(w.count(Pumpkin) == pk + 1, "гарбуз зібрано");
+    // мотика, насіння, лійка на тій самій грядці, далі ріст
+    auto use = [&](int item) { g.select(item); run(.05f); g.keys({}, true, false, false); run(.05f); g.keys({}, false, false, false); run(.4f); };
+    int sd = w.count(Seeds); use(Hoe); use(Seeds); check(w.count(Seeds) == sd - 1, "скопано й посіяно"); use(Can); run(21); use(Can); run(21); run(.1f); check(w.handReady(), "политий паросток виріс у стиглий гарбуз");
+    // гриб
+    w.setHero({316, 278}); g.keys({0, -1}, false, false, false); run(.03f); g.keys({}, false, false, false); run(.1f); int mu = w.count(Mushroom); g.keys({}, false, false, true); run(.1f); check(w.count(Mushroom) == mu + 1, "гриб зібрано");
+    // уся зброя: стоячи й на ходу, обличчям до ворога, що стоїть праворуч
+    static const int ARM[8] = {Sword, Greatsword, Dagger, Axe, Scythe, Spear, Hammer, Bow};
+    for (int i = 0; i < 8; ++i) {
+        w.newGame("Марко"); w.day.t = 240; w.slots[0] = {ARM[i], 1}; w.sel = 0; w.setHero({612, 243}); g.keys({1, 0}, false, false, false); run(.04f); g.keys({}, false, false, false); run(.05f);
+        int c0 = w.coins; float hit = 0; for (int k = 0; k < 40 && w.coins == c0; ++k) { w.hearts = 5; w.stamina = 1; w.setHero(w.foe(2) + Vec2{ARM[i] == Bow ? -60.f : -19.f, 1}); g.keys({}, true, false, false); run(.05f); g.keys({}, false, false, false); if (k == 0) { run(.16f); shot(("z" + std::to_string(i) + "_stoiachy").c_str()); } run(.85f); ++hit; }
+        check(w.coins > c0, std::string("ворога подолано: ") + info(ARM[i]).name + ", ударів " + std::to_string(int(hit)));
+        w.newGame("Марко"); w.slots[0] = {ARM[i], 1}; w.setHero({420, 340}); g.keys({1, 0}, false, false, false); run(.4f); Vec2 h0 = w.heroPos(); run(.3f); float fr = (w.heroPos() - h0).len(); g.keys({1, 0}, true, false, false); run(.05f); g.keys({1, 0}, false, false, false); h0 = w.heroPos(); run(.2f); if (i % 3 == 0 || i == 5) shot(("z" + std::to_string(i) + "_bih").c_str()); run(.1f); float hf = (w.heroPos() - h0).len();
+        if (hf < fr * .7f) check(false, std::string("на ходу спиняється: ") + info(ARM[i]).name);
+        g.keys({}, false, false, false); run(1.2f);
+    }
+    // дрова й камінь
+    w.newGame("Марко"); w.slots[0] = {Axe, 1}; w.setHero({372, 182}); g.keys({0, -1}, false, false, false); run(.03f); g.keys({}, false, false, false); w.stamina = 1; g.keys({}, true, false, false); run(.05f); g.keys({}, false, false, false); run(1); check(w.count(Wood) == 1, "сокира дала дрова");
+    w.slots[0] = {Hammer, 1}; w.setHero({440, 160}); g.keys({0, -1}, false, false, false); run(.03f); g.keys({}, false, false, false); w.stamina = 1; g.keys({}, true, false, false); run(.05f); g.keys({}, false, false, false); run(1.2f); check(w.count(Stone) == 1, "молот дав камінь");
+    // їжа
+    w.hearts = 2; g.select(Bread); use(Bread); check(w.hearts == 3 && w.count(Bread) == 1, "хліб лікує одне серце");
+    // розмова з вороном
+    w.setHero({482, 300}); w.day.t = 820; run(.1f); g.keys({}, false, false, true); run(.1f); check(g.screen() == S::Talk, "ворон заговорив"); for (int i = 0; i < 40; ++i) run(.02f), draw(1); shot("m5_rozmova");
+    { float r0 = R / P - 4, bw = std::min(240.f, ((R - L) / P - 8) * .33f); tap((r0 - 13 - bw / 2) * P, B - (132 - 13 - 56 - 24) * P); } check(g.screen() == S::Play && w.marked, "після розмови цвинтар позначено на мапі");
+    // сумка: перетягнути меч на пояс
+    g.open(S::Bag); draw(2); w.slots[0] = {Can, 1}; shot("m6_sumka"); int from = -1; for (int i = 0; i < World::SLOTS; ++i) if (w.slots[size_t(i)].item == Sword) from = i;
+    check(from >= World::BELT, "меч лежить у сумці"); std::swap(w.slots[size_t(from)], w.slots[7]); draw(1);
+    { float x0 = L / P + 4, lw = 144, rw = std::min(216.f, W / P * .28f), x1 = R / P - 4, mx = x0 + lw + 12, mw = x1 - rw - 12 - mx, y = (gIn.l > 0 ? 0 : 6) + 66.f; down(3, (mx + 7 + (mw - 14) / 12) * P, (y + 30) * P); draw(1); g.touch(3, Game::Phase::Move, W / 2.f, B - 60 * P); draw(1); shot("m7_perenos"); g.touch(3, Game::Phase::Move, W / 2.f, B - 25 * P); draw(1); up(3, W / 2.f, B - 25 * P); draw(2); }
+    { bool on = false; for (int i = 0; i < World::BELT; ++i) on |= w.slots[size_t(i)].item == Sword; check(on, "меч перетягнуто на пояс"); }
+    g.open(S::Map); shot("m8_mapa"); g.open(S::Play);
+    // збереження й відновлення
+    w.coins = 77; w.day.date = 15; w.setHero({600, 300}); w.save(); w.newGame("інший"); w.restore(); check(w.coins == 77 && w.name == "Марко" && w.day.date == 15 && w.heroPos().x == 600, "гру збережено й відновлено");
+    // герой помирає й отямлюється
+    w.calm = false;
+    w.hearts = 1; w.setHero({640, 280}); w.hurtHero({641, 280}); run(2.6f); check(w.hearts == 5, "після поразки герой отямився");
+    { DayNight d; float worst = 0, prev = d.dark(); for (int i = 0; i < int(DayNight::TOTAL * 60); ++i) { d.step(1 / 60.f); worst = std::max(worst, std::abs(d.dark() - prev)); prev = d.dark(); } check(worst < .0006f, "перехід день-ніч без стрибків"); check(d.date == 14, "за добу дата зросла на один день"); }
+    w.setHero({512, 296}); g.settings().stats = true; w.day.t = 820; shot("7_stat");
+    { float px = R - 22 * P, py = (gIn.l > 0 ? 36 : 42) * P; tap(px, py); check(g.paused(), "кнопка паузи працює"); } shot("8_ekran"); g.tab = 1; shot("9_zvuk"); g.tab = 2; shot("10_knopky");
+    g.background(true); g.background(false); draw(2); g.open(S::Menu); shot("m9_menu");
+    std::printf("кадр у середньому %.1f мс (програмний рендер, без відеочипа), викликів %d, пам'ять %.0f МБ, помилок %d\n", ms / n, g.gfx().drawCalls, plat::memoryMB(), fails);
     return fails;
 }

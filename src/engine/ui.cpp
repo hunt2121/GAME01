@@ -160,6 +160,23 @@ void Ui::icon(const std::string& name, Vec2 c, float k, Col tint, bool shadow, i
     if (shadow) put(svg(name, k, true, turn), c.x * s_, (c.y + 2) * s_, hex(0x07060b, .7f));
     put(svg(name, k, false, turn), c.x * s_, c.y * s_, tint);
 }
+void Ui::picture(const std::string& name, Rf r) {
+    int w = int(std::lround(r.w * s_)), h = int(std::lround(r.h * s_)); if (w < 1 || h < 1) return;
+    Tex& t = pics_[name];
+    if (!t || t.w != w || t.h != h) {
+        g_->free(t);
+        std::string d = plat::readText(plat::assetPath("pictures/" + name + ".svg"));
+        NSVGimage* im = d.empty() ? nullptr : nsvgParse(d.data(), "px", 96);
+        if (!im) { plat::log("нема малюнка " + name); return; }
+        std::vector<uint8_t> p(size_t(w) * h * 4); NSVGrasterizer* q = nsvgCreateRasterizer();
+        nsvgRasterize(q, im, 0, 0, float(w) / im->width, p.data(), w, h, w * 4);
+        nsvgDeleteRasterizer(q); nsvgDelete(im);
+        for (size_t i = 0; i < p.size(); i += 4) for (int c = 0; c < 3; ++c) p[i + c] = uint8_t(p[i + c] * p[i + 3] / 255);
+        t = g_->dynamic(w, h); g_->upload(t, 0, 0, w, h, p.data());
+    }
+    g_->draw(t, {0, 0, float(w), float(h)}, {std::round(r.x * s_), std::round(r.y * s_), float(w), float(h)});
+}
+void Ui::dropPictures() { for (auto& p : pics_) g_->free(p.second); pics_.clear(); }
 // ---- шрифт
 const Ui::Slot& Ui::glyph(int face, int cp, int px10, int ol) {
     uint64_t key = uint64_t(cp) | uint64_t(face) << 24 | uint64_t(px10) << 28 | uint64_t(ol) << 48;
@@ -203,7 +220,7 @@ float Ui::width(const std::string& t, float size, bool bold) {
     }
     return x;
 }
-void Ui::text(const std::string& t, Vec2 b, float size, Col c, Al al, bool bold, bool shadow, float outline) {
+void Ui::text(const std::string& t, Vec2 b, float size, Col c, Al al, bool bold, bool shadow, float outline, Col edge) {
     float x0 = b.x - (al == Al::Left ? 0 : width(t, size, bold) * (al == Al::Center ? .5f : 1.f));
     int px10 = int(std::lround(size * s_ * 10));
     auto run = [&](Vec2 off, Col col, int ol) {
@@ -219,6 +236,6 @@ void Ui::text(const std::string& t, Vec2 b, float size, Col c, Al al, bool bold,
         }
     };
     if (shadow) { run({0, 1.6f}, hex(0x07060b, .45f * c.a), int(std::lround(.8f * s_ * 10))); }
-    if (outline > 0) run({0, 0}, pal::ink.alpha(c.a), int(std::lround(outline * s_ * 10)));
+    if (outline > 0) run({0, 0}, edge.alpha(c.a), int(std::lround(outline * s_ * 10)));
     run({0, 0}, c, 0);
 }
