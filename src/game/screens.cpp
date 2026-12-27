@@ -27,7 +27,7 @@ void Game::backdrop(Tex& t, const char* file, float fx, float fy, int& k, Vec2& 
 void Game::drawMenu() {
     int k; Vec2 at; backdrop(menuBg_, "pictures/menu.png", .72f, 1, k, at);
     const Layout& l = l_; float X = l.L + 4, top = l.T + std::max(26.f, (l.H - 330) * .45f);
-    ui_.text("[Назва гри]", {X, top + 48}, 50, pal::bone, Al::Left, true, true);
+    ui_.text("GAME 01", {X, top + 48}, 50, pal::bone, Al::Left, true, true);
     float y = top + 82; const float w = 252;
     auto item = [&](const char* t, const char* sub, bool on, float h) {
         Rf r{X, y, w, h};
