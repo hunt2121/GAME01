@@ -179,4 +179,19 @@ def frames(path,cw,ch,fx,fy,name,cnt=None):
             if b2: F.append((f'{name}_{dr}{i}_e',wi.crop(b2),(fx-b2[0],fy-b2[1])))
 frames(f'{K_}/heroi/spokii.png',88,88,44,58,'idle'); frames(f'{K_}/heroi/khodba.png',88,88,44,58,'walk'); frames(f'{K_}/heroi/bih.png',88,88,44,58,'run')
 for n_ in('mech','dvoruchnyi_mech','kyndzhal','sokyra','kosa','spys','molot','luk'): frames(f'{K_}/udary/{n_}.png',168,160,84,96,n_)
+# удар на ходу: зброя окремо (A позаду тіла, B спереду), тіло гра бере з бігу або ходьби
+import inspect,zbroia as Zb
+src=inspect.getsource(Zb.view).replace("s=q['s']*A['lun']","s=0").replace("def view(","def _shary(")
+src=src.replace("ImageDraw.Draw(im).ellipse((x-9,y-2,x+9,y+2),fill=SHA+(255,)); ","").replace("    im.alpha_composite(ba,(x-CX,y-GY))\n","    zad=im.copy(); im.paste((0,0,0,0),(0,0,CW,CH))\n").replace("    return im\n","    return zad,im\n")
+exec(src,Zb.__dict__)
+for n_,en in(('Сокира','sokyra'),('Коса','kosa')):
+    for dr in 'dlru':
+        base='r' if dr=='l' else dr; sim=Zb.Hero(base); sim.run_to(2,'st')
+        for i,q_ in enumerate(Zb.plan(n_,base)[:6]):
+            for lay,s in zip('AB',Zb._shary(base,n_,q_,sim.c)):
+                if dr=='l': s=Zb.mirror(s)
+                b=s.getbbox()
+                if not b: continue
+                F.append((f'{en}{lay}_{dr}{i}',gain(s.crop(b)),(84-b[0],96-b[1]))); w=np.array(s); w[~((w[...,:3]>=250).all(-1)&(w[...,3]>0))]=0; wi=Image.fromarray(w); b2=wi.getbbox()
+                if b2: F.append((f'{en}{lay}_{dr}{i}_e',wi.crop(b2),(84-b2[0],96-b2[1])))
 pack(F,1024,'hero')

@@ -28,7 +28,6 @@ public:
     std::array<int, ITEM_KINDS> count{1, 1, 1, 1, 12, 4, 2};
     DayNight day;
     int hapticQueue = 0;     // 1 легко, 2 середньо, 3 сильно; забирає гра
-    Tex scene;               // куди малювати (порожня: на екран)
     int drawn = 0;           // скільки спрайтів світу в кадрі
     std::string note; float noteT = 0;
     Vec2 heroPos() const { return p_; }
@@ -42,13 +41,15 @@ private:
     struct Plot { Vec2 p; int state; bool wet; float t; };    // 0 бур'ян, 1 скопано, 2-3 паросток, 4 малий, 5 стиглий
     struct Enemy { bool bat; Vec2 home, p, pp, v; float hp, maxHp, flash, show, stun, dead, t; };
     struct Clip { int first[4]; int n; };
-    struct Weapon { Clip clip; const float* t; int n; float reach, arc, dmg, push, cost; int hitFrom, hitTo; };
+    struct Weapon { const char* name; Clip clip; const float* t; int n; float reach, arc, dmg, push, cost; int hitFrom, hitTo; };
 
     void loadMap();
     void moveBy(Vec2& p, Vec2 d, float r);
     void startUse(const Actions& a);
     void useItem();
     void hitEnemies();
+    int attackFrame() const;
+    int weaponLayer(char layer, bool glow) const;
     int plotNear(int minState, int maxState) const;
     int heroSprite(bool glow) const;
     void sprite(Gfx& g, const Sheet& s, int id, float x, float y, Col c = {}, float lift = 0);
@@ -69,7 +70,8 @@ private:
     Dir dir_ = Down;
     Mode mode_ = Mode::Move;
     float modeT_ = 0, animT_ = 0, clock_ = 0, inv_ = 0, speed_ = 0;
-    bool running_ = false; unsigned hitMask_ = 0; int near_ = -1;
+    bool running_ = false; Vec2 aim_{0, 1}; float queued_ = 0;   // aim_: куди б'є; queued_: натиск, що чекає своєї черги
+    unsigned hitMask_ = 0; int near_ = -1;
     Clip idle_, walkC_, run_;
     Weapon axe_, scythe_;
     int plotSpr_[6], wet_, bed_, ghost_, ghostW_, ghostE_, bat_[2], batW_[2], batE_[2], sh_[16];

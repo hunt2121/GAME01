@@ -11,10 +11,9 @@ public:
     bool init(Gfx& g);
     void setScale(float pxPerPt);            // нова густина: усі форми перемальовуються
     float scale() const { return s_; }
-    void backdrop(Tex blur, Vec2 uvPerPx) { blur_ = blur; uv_ = uvPerPx; }
 
-    void disc(Vec2 c, float r, float darkness, float press = 0);  // темна кнопка: розмитий фон, заливка, світлий край
-    void panel(Rf r, float rad, float darkness, bool goldLine = true, bool blur = true);
+    void disc(Vec2 c, float r, float darkness, float press = 0);  // темна прозора кнопка зі світлим краєм
+    void panel(Rf r, float rad, float darkness, bool goldLine = true);
     void round(Rf r, float rad, Col c);                       // залитий прямокутник із круглими кутами
     void frame(Rf r, float rad, float width, Col c);          // лише контур
     void circle(Vec2 c, float r, Col col);
@@ -26,6 +25,7 @@ public:
 private:
     struct Slot { short x = 0, y = 0, w = 0, h = 0; float ox = 0, oy = 0; };
     struct Face { std::vector<uint8_t> data; void* info = nullptr; };
+    const Slot& strip();
     const Slot& shape(int kind, float rpx, float wpx);
     const Slot& svg(const std::string& name, float k, bool blurred, int turn);
     const Slot& glyph(int face, int cp, int px10, int outline);
@@ -34,8 +34,7 @@ private:
     void nine(const Slot& s, Rf r, float rad, Col c);
     Gfx* g_ = nullptr;
     float s_ = 3;
-    Tex atlas_, blur_;
-    Vec2 uv_;
+    Tex atlas_;
     int px_ = 1, py_ = 1, row_ = 0;
     bool full_ = false;
     Face faces_[4];

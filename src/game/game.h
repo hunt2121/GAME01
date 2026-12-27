@@ -42,14 +42,13 @@ private:
     void buzz(int h);
 
     Gfx g_; Ui ui_; World world_; Settings set_;
-    Tex scene_, q1_, blur_;
     int W_ = 0, H_ = 0;
     Layout l_{};
     std::vector<Finger> f_;
     bool useNow_ = false, dashNow_ = false, handNow_ = false, held_ = false;
     Vec2 stick_, keyMove_; bool keyHeld_ = false;
     float press_[8] = {};
-    bool paused_ = false, sceneReady_ = false;
+    bool paused_ = false;
     double last_ = 0; float acc_ = 0, uiDt_ = 0;
     std::string note_; float noteT_ = 0;
     // статистика

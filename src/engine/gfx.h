@@ -18,8 +18,6 @@ public:
     void draw(Tex t, Rf src, Rf dst, Col c = {}, Blend b = Blend::Alpha);
     void fill(Rf r, Col c, Blend b = Blend::Alpha);
     void boost(Rf r, Col k);                                           // помножити намальоване на 1 + k
-    // круг або прямокутник із круглими кутами, залитий частиною текстури (для розмитого фону під кнопками)
-    void blob(Tex t, Rf shape, float radius, Vec2 uvScale, Col c = {});
     void size(int& w, int& h);
     bool readPixels(std::vector<uint8_t>& rgba, int& w, int& h);
     int drawCalls = 0;

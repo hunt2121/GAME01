@@ -62,24 +62,6 @@ void Gfx::boost(Rf r, Col k) {
     SDL_FRect f{r.x, r.y, r.w, r.h};
     SDL_RenderFillRect(R, &f);
 }
-void Gfx::blob(Tex t, Rf s, float rad, Vec2 uv, Col c) {
-    if (!t.p) return;
-    ++drawCalls;
-    constexpr int N = 12;  // точок на кут
-    SDL_Vertex v[4 * (N + 1) + 1];
-    int idx[4 * (N + 1) * 3], n = 0, k = 0;
-    SDL_FColor col{c.r * c.a, c.g * c.a, c.b * c.a, c.a};
-    auto put = [&](float x, float y) { v[n++] = {{x, y}, col, {x * uv.x, y * uv.y}}; };
-    put(s.x + s.w / 2, s.y + s.h / 2);
-    const Vec2 cn[4] = {{s.x + s.w - rad, s.y + s.h - rad}, {s.x + rad, s.y + s.h - rad}, {s.x + rad, s.y + rad}, {s.x + s.w - rad, s.y + rad}};
-    for (int q = 0; q < 4; ++q)
-        for (int i = 0; i <= N; ++i) { float a = (q + float(i) / N) * 1.5707963f; put(cn[q].x + std::cos(a) * rad, cn[q].y + std::sin(a) * rad); }
-    for (int i = 1; i < n; ++i) { idx[k++] = 0; idx[k++] = i; idx[k++] = i + 1 < n ? i + 1 : 1; }
-    SDL_SetTextureBlendMode(T(t), SDL_BLENDMODE_BLEND_PREMULTIPLIED);
-    SDL_SetTextureColorModFloat(T(t), 1, 1, 1);
-    SDL_SetTextureAlphaModFloat(T(t), 1);
-    SDL_RenderGeometry(R, T(t), v, n, idx, k);
-}
 void Gfx::size(int& w, int& h) { SDL_GetCurrentRenderOutputSize(R, &w, &h); }
 bool Gfx::readPixels(std::vector<uint8_t>& o, int& w, int& h) {
     SDL_Surface* s = SDL_RenderReadPixels(R, nullptr);

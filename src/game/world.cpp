@@ -13,8 +13,8 @@ bool World::load(Gfx& g) {
     ground_ = g.load("world/ground.png"); lamp_ = g.load("world/light_lamp.png"); heroL_ = g.load("world/light_hero.png"); vig_ = g.load("world/vignette.png", true);
     auto clip = [&](const char* n, int cnt) { Clip c{}; c.n = cnt; for (int d = 0; d < 4; ++d) c.first[d] = heroSh_.id(std::string(n) + "_" + "dlru"[d] + "0"); return c; };
     idle_ = clip("idle", 5); walkC_ = clip("walk", 16); run_ = clip("run", 16);
-    axe_ = {clip("sokyra", 7), T_AXE, 7, 25, .15f, 2, 120, .10f, 1, 3};
-    scythe_ = {clip("kosa", 7), T_SCYTHE, 7, 34, -.35f, 2, 90, .14f, 1, 3};
+    axe_ = {"sokyra", clip("sokyra", 7), T_AXE, 7, 25, .15f, 2, 120, .10f, 1, 3};
+    scythe_ = {"kosa", clip("kosa", 7), T_SCYTHE, 7, 34, -.35f, 2, 90, .14f, 1, 3};
     const char* pn[6] = {"weeds", "", "sprout0", "sprout1", "pumpkin_s", "pumpkin"};
     for (int i = 0; i < 6; ++i) plotSpr_[i] = spr_.id(pn[i]);
     wet_ = spr_.id("wet"); bed_ = spr_.id("bed");
@@ -99,7 +99,7 @@ void World::startUse(const Actions&) {
     if (sel == Axe || sel == Scythe) {
         const Weapon& w = sel == Axe ? axe_ : scythe_;
         if (stamina < w.cost) { say("Бракує сил"); return; }
-        stamina -= w.cost; mode_ = Mode::Attack; modeT_ = 0; hitMask_ = 0; hapticQueue = std::max(hapticQueue, 1);
+        stamina -= w.cost; mode_ = Mode::Attack; modeT_ = 0; hitMask_ = 0; aim_ = face_; queued_ = 0; hapticQueue = std::max(hapticQueue, 1);
     } else { useItem(); mode_ = Mode::Use; modeT_ = 0; }
 }
 void World::hitEnemies() {
@@ -110,7 +110,7 @@ void World::hitEnemies() {
         if (e.dead > 0 || (hitMask_ >> i & 1)) continue;
         Vec2 d = e.p + Vec2{0, e.bat ? -12.f : -5.f} - c; float l = d.len();
         if (l > w.reach + 6) continue;
-        if (l > 9 && (d.x * face_.x + d.y * face_.y) / l < w.arc) continue;
+        if (l > 9 && (d.x * aim_.x + d.y * aim_.y) / l < w.arc) continue;
         hitMask_ |= 1u << i;
         e.hp -= w.dmg; e.flash = .12f; e.show = 4; e.stun = .28f; e.v = d * (w.push / std::max(l, 1.f)); hapticQueue = std::max(hapticQueue, 2);
         if (e.hp <= 0) { e.dead = .001f; hapticQueue = 3; }
@@ -125,36 +125,40 @@ void World::hurtHero(Vec2 from) {
 void World::step(const Actions& a, float dt) {
     day.step(dt); clock_ += dt; pp_ = p_; noteT = std::max(0.f, noteT - dt); inv_ = std::max(0.f, inv_ - dt); modeT_ += dt;
     float ml = std::min(1.f, a.move.len());
-    bool moving = ml > .12f && (mode_ == Mode::Move || (mode_ == Mode::Use && modeT_ > .16f));
+    // рух не спиняється ні під час удару, ні під час роботи; удар лише трохи сповільнює
+    const bool attacking = mode_ == Mode::Attack;
+    bool moving = ml > .12f && mode_ != Mode::Down && mode_ != Mode::Dash;
+    if (a.use) queued_ = .3f; else queued_ = std::max(0.f, queued_ - dt);   // натиск трохи завчасно не губиться
     if (mode_ == Mode::Use && modeT_ > .22f) mode_ = Mode::Move;
-    if (mode_ == Mode::Move) {
+    if (mode_ == Mode::Move || mode_ == Mode::Attack || mode_ == Mode::Use) {
         if (a.dash && stamina >= .18f) {
             stamina -= .18f; Vec2 d = ml > .12f ? a.move * (1 / a.move.len()) : face_; dashV_ = d * 250; mode_ = Mode::Dash; modeT_ = 0; hapticQueue = std::max(hapticQueue, 1);
         } else if (a.dash) say("Бракує сил");
-        else if (a.use) startUse(a);
-        else if (a.hand && near_ >= 0) { plots_[size_t(near_)].state = 0; plots_[size_t(near_)].wet = false; ++count[Pumpkin]; hapticQueue = std::max(hapticQueue, 2); mode_ = Mode::Use; modeT_ = 0; }
+        else if (queued_ > 0 && mode_ == Mode::Move) { queued_ = 0; startUse(a); }
+        else if (a.hand && mode_ != Mode::Attack && near_ >= 0) { plots_[size_t(near_)].state = 0; plots_[size_t(near_)].wet = false; ++count[Pumpkin]; hapticQueue = std::max(hapticQueue, 2); mode_ = Mode::Use; modeT_ = 0; }
     }
     if (moving && mode_ != Mode::Dash) {
-        Vec2 n = a.move * (1 / a.move.len()); face_ = n;
+        Vec2 n = a.move * (1 / a.move.len());
         // бік міняється з невеликим запасом, щоб по діагоналі герой не смикався
         bool side = dir_ == Left || dir_ == Right; float ax = std::abs(n.x) * (side ? 1.25f : .85f);
-        dir_ = ax > std::abs(n.y) ? (n.x < 0 ? Left : Right) : (n.y < 0 ? Up : Down);
+        if (!attacking) { face_ = n; dir_ = ax > std::abs(n.y) ? (n.x < 0 ? Left : Right) : (n.y < 0 ? Up : Down); }   // удар тримає бік до кінця
         bool run = running_ ? ml > .55f : ml > .68f;
         if (run != running_) { animT_ *= run ? RUN_FRAME / WALK_FRAME : WALK_FRAME / RUN_FRAME; running_ = run; }
         speed_ = run ? mix(RUN * .85f, RUN, clamp01((ml - .6f) / .35f)) : mix(WALK * .8f, WALK, clamp01(ml / .55f));
+        if (attacking) speed_ *= .8f;
         moveBy(p_, n * (speed_ * dt), 5);
         animT_ += dt;
-    } else if (mode_ == Mode::Move) { speed_ = 0; animT_ = 0; running_ = false; }
+    } else if (mode_ != Mode::Dash) { speed_ = 0; animT_ = 0; running_ = false; }
     if (mode_ == Mode::Dash) {
         moveBy(p_, dashV_ * (dt * (1 - .5f * modeT_ / .2f)), 5); animT_ += dt * 1.5f;
         if (modeT_ > .2f) mode_ = Mode::Move;
     }
     if (mode_ == Mode::Attack) {
         const Weapon& w = sel == Axe ? axe_ : scythe_;
-        float t = modeT_ * 1000; int fr = 0; while (fr < w.n - 1 && t >= w.t[fr]) t -= w.t[fr++];
+        int fr = attackFrame();
         if (fr >= w.hitFrom && fr <= w.hitTo) hitEnemies();
         float total = 0; for (int i = 0; i < w.n - 1; ++i) total += w.t[i];
-        if (modeT_ * 1000 >= total) { mode_ = Mode::Move; if (a.useHeld) startUse(a); }
+        if (modeT_ * 1000 >= total) { mode_ = Mode::Move; if (a.useHeld || queued_ > 0) { if (moving) { face_ = a.move * (1 / a.move.len()); dir_ = std::abs(face_.x) > std::abs(face_.y) ? (face_.x < 0 ? Left : Right) : (face_.y < 0 ? Up : Down); } startUse(a); } }
     }
     if (mode_ == Mode::Down && modeT_ > 2.2f) { hearts = 5; stamina = 1; p_ = pp_ = start_; mode_ = Mode::Move; inv_ = 2; dir_ = Down; face_ = {0, 1}; say("Ти отямився біля ліхтаря"); }
     if (knock_.len() > 4) { moveBy(p_, knock_ * dt, 5); knock_ = knock_ * std::exp(-9 * dt); } else knock_ = {};
@@ -193,10 +197,21 @@ void World::sprite(Gfx& g, const Sheet& s, int id, float x, float y, Col c, floa
     ++drawn;
     g.draw(s.tex, {float(r.x), float(r.y), float(r.w), float(r.h)}, {X, Y, w, h}, c);
 }
+int World::attackFrame() const {
+    const Weapon& w = sel == Axe ? axe_ : scythe_; float t = modeT_ * 1000; int f = 0;
+    while (f < w.n - 1 && t >= w.t[f]) t -= w.t[f++];
+    return f;
+}
+int World::weaponLayer(char layer, bool glow) const {
+    static std::unordered_map<int, int> memo;
+    int f = attackFrame(), key = (sel == Axe ? 0 : 1) << 12 | int(dir_) << 8 | f << 2 | (layer == 'B' ? 2 : 0) | (glow ? 1 : 0);
+    if (auto it = memo.find(key); it != memo.end()) return it->second;
+    return memo[key] = heroSh_.id(std::string((sel == Axe ? axe_ : scythe_).name) + layer + "_" + "dlru"[dir_] + std::to_string(f) + (glow ? "_e" : ""));
+}
 int World::heroSprite(bool glow) const {
     const Clip* c = &idle_; int f = 0; bool blink = std::fmod(clock_, BLINK) > BLINK - BLINK_LEN;
-    if (mode_ == Mode::Attack) {
-        const Weapon& w = sel == Axe ? axe_ : scythe_; c = &w.clip; float t = modeT_ * 1000; while (f < w.n - 1 && t >= w.t[f]) t -= w.t[f++];
+    if (mode_ == Mode::Attack && speed_ <= 0) {   // стоячи: повна поза з випадом
+        c = sel == Axe ? &axe_.clip : &scythe_.clip; f = attackFrame();
     } else if (mode_ == Mode::Dash || speed_ > 0) {
         bool run = running_ || mode_ == Mode::Dash; c = run ? &run_ : &walkC_; f = int(animT_ / (run ? RUN_FRAME : WALK_FRAME)) % 8 + (blink ? 8 : 0);
     } else if (blink) f = 4;
@@ -218,7 +233,22 @@ void World::draw(Gfx& g, int W, int H, float al) {
     v_.camPx = {std::round(hp.x * k) - std::round(W * .5f), std::round((hp.y - 13) * k) - std::round(H * .46f)};
     int cx = int(std::floor(v_.camPx.x / k)), cy = int(std::floor(v_.camPx.y / k));
 
-    g.to(scene);
+    float fall = mode_ == Mode::Down ? clamp01((modeT_ - .5f) / .8f) : 0;
+    // карта світла в розмірі пікселів гри; малюється до світу, щоб екран заповнювався за один прохід
+    int lw = int(v_.w) + 3, lh = int(v_.h) + 3;
+    if (lw != lw_ || lh != lh_) { g.free(light_); light_ = g.target(lw, lh, false); lw_ = lw; lh_ = lh; }
+    g.to(light_);
+    // карта світла вміє лише темніти, тому вона поділена на 1,46 / 1,05 / 1, а потім картинку підсилено на стільки ж
+    const Col air = day.air(); const float dark = day.dark(), lampOn = clamp01((dark - .22f) / .45f);
+    g.clear({clamp01(air.r / 1.46f), clamp01(air.g / 1.05f), clamp01(air.b), 1});
+    auto spot = [&](Tex t, float x, float y, float f) { g.draw(t, {0, 0, float(t.w), float(t.h)}, {std::round(x) - cx - t.w / 2, std::round(y) - cy - t.h / 2, float(t.w), float(t.h)}, {f, f, f, 1}, Blend::Add); };
+    for (size_t i = 0; i < lights_.size(); ++i) {
+        Vec2 l = lights_[i];
+        if (l.x < cx - 130 || l.y < cy - 130 || l.x > cx + v_.w + 130 || l.y > cy + v_.h + 130) continue;
+        float fl = .95f + .05f * std::sin(clock_ * 7 + i * 2.1f) * std::sin(clock_ * 3.3f + i); if (lampOn > 0) spot(lamp_, l.x, l.y, fl * lampOn);
+    }
+    if (dark > 0) spot(heroL_, hp.x, hp.y - 8, (1 - fall) * dark);
+    g.to({});
     g.clear(hex(0x0c1018));
     Rf src{float(std::max(0, cx)), float(std::max(0, cy)), v_.w + 2, v_.h + 2};
     src.w = std::min(src.w, ground_.w - src.x); src.h = std::min(src.h, ground_.h - src.y);
@@ -244,10 +274,10 @@ void World::draw(Gfx& g, int W, int H, float al) {
         else sprite(g, spr_, sh_[9], hp.x, hp.y);
     }
     bool heroOn = !(inv_ > 0 && mode_ != Mode::Down && std::fmod(inv_, .16f) > .1f);
-    float fall = mode_ == Mode::Down ? clamp01((modeT_ - .5f) / .8f) : 0;
     auto enemyPose = [&](const Enemy& e, float& lift) {
-        if (e.bat) { lift = 9 + std::sin(e.t * 5) * 2; return int(e.t * 7) % 2; }
-        lift = 1.5f + std::sin(e.t * 2.4f) * 1.5f; return 0;
+        const float et = e.t - (1 - al) / 60;   // і гойдання плавне між кроками логіки
+        if (e.bat) { lift = 9 + std::sin(et * 5) * 2; return int(et * 7) % 2; }
+        lift = 1.5f + std::sin(et * 2.4f) * 1.5f; return 0;
     };
     for (const Item3& o : order_) {
         if (o.kind == 0) {
@@ -256,27 +286,15 @@ void World::draw(Gfx& g, int W, int H, float al) {
             sprite(g, spr_, b.spr, b.p.x, b.p.y, c);
         }
         else if (o.kind == 1) { const Plot& p = plots_[size_t(o.i)]; sprite(g, spr_, plotSpr_[p.state], p.p.x, p.p.y); }
-        else if (o.kind == 2) { const Enemy& e = foes_[size_t(o.i)]; float up; int f = enemyPose(e, up); Vec2 q = mix(e.pp, e.p, al); sprite(g, spr_, e.bat ? bat_[f] : ghost_, q.x, q.y, Col{}.alpha(1 - clamp01(e.dead / .3f)), std::round(up + e.dead * 30)); }
+        else if (o.kind == 2) { const Enemy& e = foes_[size_t(o.i)]; float up; int f = enemyPose(e, up); Vec2 q = mix(e.pp, e.p, al); sprite(g, spr_, e.bat ? bat_[f] : ghost_, q.x, q.y, Col{}.alpha(1 - clamp01(e.dead / .3f)), up + e.dead * 30); }
         else if (heroOn && fall < 1) {
             if (mode_ == Mode::Dash) for (int i = 2; i > 0; --i) { Vec2 q = hp - dashV_ * (.022f * i); sprite(g, heroSh_, heroSprite(false), q.x, q.y, Col{}.alpha(.34f - .1f * i)); }
+            const bool onMove = mode_ == Mode::Attack && speed_ > 0;
+            if (onMove) sprite(g, heroSh_, weaponLayer('A', false), hp.x, hp.y);
             sprite(g, heroSh_, heroSprite(false), hp.x, hp.y, Col{}.alpha(1 - fall));
+            if (onMove) sprite(g, heroSh_, weaponLayer('B', false), hp.x, hp.y);
         }
     }
-    // ніч: карта світла в розмірі пікселів гри, множиться на картинку
-    int lw = int(v_.w) + 3, lh = int(v_.h) + 3;
-    if (lw != lw_ || lh != lh_) { g.free(light_); light_ = g.target(lw, lh, false); lw_ = lw; lh_ = lh; }
-    g.to(light_);
-    // карта світла вміє лише темніти, тому вона поділена на 1,46 / 1,05 / 1, а потім картинку підсилено на стільки ж
-    const Col air = day.air(); const float dark = day.dark(), lampOn = clamp01((dark - .22f) / .45f);
-    g.clear({clamp01(air.r / 1.46f), clamp01(air.g / 1.05f), clamp01(air.b), 1});
-    auto spot = [&](Tex t, float x, float y, float f) { g.draw(t, {0, 0, float(t.w), float(t.h)}, {std::round(x) - cx - t.w / 2, std::round(y) - cy - t.h / 2, float(t.w), float(t.h)}, {f, f, f, 1}, Blend::Add); };
-    for (size_t i = 0; i < lights_.size(); ++i) {
-        Vec2 l = lights_[i];
-        if (l.x < cx - 130 || l.y < cy - 130 || l.x > cx + v_.w + 130 || l.y > cy + v_.h + 130) continue;
-        float fl = .95f + .05f * std::sin(clock_ * 7 + i * 2.1f) * std::sin(clock_ * 3.3f + i); if (lampOn > 0) spot(lamp_, l.x, l.y, fl * lampOn);
-    }
-    if (dark > 0) spot(heroL_, hp.x, hp.y - 8, (1 - fall) * dark);
-    g.to(scene);
     g.draw(light_, {0, 0, float(lw), float(lh)}, {cx * k - v_.camPx.x, cy * k - v_.camPx.y, lw * k, lh * k}, {}, Blend::Mul);
     g.boost({0, 0, float(W), float(H)}, {.46f, .05f, 0, 0});
     if (dark > 0) g.fill({0, 0, float(W), float(H)}, Col{.004f * dark, .010f * dark, .035f * dark, 1}, Blend::Add);
@@ -285,15 +303,22 @@ void World::draw(Gfx& g, int W, int H, float al) {
     for (const Item3& o : order_) {
         if (o.kind == 0) { const Obj& b = objs_[size_t(o.i)]; if (b.glow >= 0 && lampOn > 0) sprite(g, spr_, b.glow, b.p.x, b.p.y, Col{}.alpha(lampOn)); }
         else if (o.kind == 2) {
-            const Enemy& e = foes_[size_t(o.i)]; float up; int f = enemyPose(e, up); Vec2 q = mix(e.pp, e.p, al); float a = 1 - clamp01(e.dead / .3f), L = std::round(up + e.dead * 30);
+            const Enemy& e = foes_[size_t(o.i)]; float up; int f = enemyPose(e, up); Vec2 q = mix(e.pp, e.p, al); float a = 1 - clamp01(e.dead / .3f), L = up + e.dead * 30;
             if (e.flash > 0) sprite(g, spr_, e.bat ? batW_[f] : ghostW_, q.x, q.y, Col{}.alpha(.85f * a), L);
             else sprite(g, spr_, e.bat ? batE_[f] : ghostE_, q.x, q.y, Col{}.alpha(a), L);
-        } else if (o.kind == 3 && heroOn) sprite(g, heroSh_, heroSprite(true), hp.x, hp.y, Col{1, .95f, .84f, 1}.alpha(1 - fall));
+        } else if (o.kind == 3 && heroOn) {
+            const Col w = Col{1, .95f, .84f, 1}.alpha(1 - fall); const bool onMove = mode_ == Mode::Attack && speed_ > 0;
+            if (onMove) sprite(g, heroSh_, weaponLayer('A', true), hp.x, hp.y, w);
+            sprite(g, heroSh_, heroSprite(true), hp.x, hp.y, w);
+            if (onMove) sprite(g, heroSh_, weaponLayer('B', true), hp.x, hp.y, w);
+        }
     }
-    auto dot = [&](float x, float y, float w, float h, Col c) { g.fill({std::round(x) * k - v_.camPx.x, std::round(y) * k - v_.camPx.y, w * k, h * k}, c); };
+    auto dot = [&](float x, float y, float w, float h, Col c) { g.fill({std::round(x * k) - v_.camPx.x, std::round(y * k) - v_.camPx.y, w * k, h * k}, c); };
     // здоров'я видно лише в зачепленого ворога
     for (const Enemy& e : foes_) if (e.show > 0 && e.dead <= 0) {
-        Vec2 q = mix(e.pp, e.p, al); float x = q.x - 8, y = q.y - (e.bat ? 24 : 17), w = std::round(16 * clamp01(e.hp / e.maxHp)), a = clamp01(e.show);
+        // смужка кріпиться до самого спрайта: та сама точка, той самий підйом, той самий крок у пікселях екрана
+        float up; enemyPose(e, up); Vec2 q = mix(e.pp, e.p, al); q.x = std::round(q.x * k) / k; q.y = std::round((q.y - up) * k) / k;
+        float x = q.x - 8, y = q.y - (e.bat ? 14 : 15), w = std::round(16 * clamp01(e.hp / e.maxHp)), a = clamp01(e.show);
         dot(x - 1, y - 1, 18, 4, pal::ink.alpha(.85f * a)); dot(x, y, w, 1, hex(0xd8574c, a)); dot(x, y + 1, w, 1, hex(0x8a2c34, a));
     }
     // куточки навколо речі, яку можна взяти

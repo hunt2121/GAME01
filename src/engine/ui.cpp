@@ -96,21 +96,27 @@ void Ui::rect(Rf r, Col c) {
     g_->fill({x, y, std::max(1.f, std::round((r.x + r.w) * s_) - x), std::max(1.f, std::round((r.y + r.h) * s_) - y)}, c);
 }
 void Ui::disc(Vec2 c, float r, float dark, float press) {
-    if (blur_) g_->blob(blur_, {(c.x - r) * s_ + .8f, (c.y - r) * s_ + .8f, 2 * r * s_ - 1.6f, 2 * r * s_ - 1.6f}, r * s_ - .8f, uv_);
     circle(c, r, pal::ink.alpha(std::min(1.f, dark + .2f * press)));
     put(shape(2, r * s_, 1.1f * s_), c.x * s_, c.y * s_, pal::bone);
     if (press > 0) circle(c, r, pal::bone.alpha(.10f * press));
 }
-void Ui::panel(Rf r, float rad, float dark, bool gold, bool blur) {
-    if (blur && blur_) g_->blob(blur_, {r.x * s_ + .8f, r.y * s_ + .8f, r.w * s_ - 1.6f, r.h * s_ - 1.6f}, rad * s_, uv_);
+void Ui::panel(Rf r, float rad, float dark, bool gold) {
     round(r, rad, pal::ink.alpha(dark));
-    if (gold) {  // тонка золотава лінія згори, що зникає до країв
-        const int n = 24;
-        for (int i = 0; i < n; ++i) {
-            float t = (i + .5f) / n, a = std::min({t / .2f, (1 - t) / .2f, 1.f}) * .6f, x0 = r.x + rad + (r.w - 2 * rad) * i / n, x1 = r.x + rad + (r.w - 2 * rad) * (i + 1) / n;
-            rect({x0, r.y, x1 - x0, 1.1f}, pal::gold.alpha(a));
-        }
+    if (!gold) return;
+    // золотава лінія згори: одна смужка з рівним переходом, розтягнута на ширину панелі
+    float x0 = std::round((r.x + rad * .6f) * s_), x1 = std::round((r.x + r.w - rad * .6f) * s_), y = std::round(r.y * s_), h = std::max(1.f, std::round(1.1f * s_));
+    const Slot& g = strip();
+    g_->draw(atlas_, {g.x + .5f, g.y + g.h / 2.f, g.w - 1.f, .01f}, {x0, y, x1 - x0, h}, pal::gold.alpha(.62f));
+}
+const Ui::Slot& Ui::strip() {
+    auto it = cache_.find("#strip");
+    if (it != cache_.end()) return it->second;
+    const int n = 512, h = 3; std::vector<uint8_t> p(size_t(n) * h * 4);
+    for (int x = 0; x < n; ++x) {
+        float t = clamp01(std::min(x + .5f, n - x - .5f) / (n * .32f)), a = t * t * (3 - 2 * t);
+        for (int y = 0; y < h; ++y) std::memset(&p[(size_t(y) * n + x) * 4], int(std::lround(a * 255)), 4);
     }
+    return cache_["#strip"] = add(n, h, p, 0, 0);
 }
 // ---- SVG
 const Ui::Slot& Ui::svg(const std::string& name, float k, bool blurred, int turn) {

@@ -20,7 +20,7 @@ void Game::background(bool on) {
 void Game::setPause(bool on) {
     paused_ = on; stick_ = {}; held_ = false;
     f_.clear();   // дотик, що відкрив чи закрив паузу, більше нічого не натискає
-    if (!on) { set_.save(); sceneReady_ = false; }
+    if (!on) { set_.save(); }
 }
 void Game::buzz(int h) { if (h && set_.haptics) plat::haptic(h == 1 ? plat::Haptic::Light : h == 2 ? plat::Haptic::Medium : plat::Haptic::Heavy); }
 void Game::keys(Vec2 m, bool u, bool d, bool h) { keyMove_ = m; useNow_ |= u && !keyHeld_; keyHeld_ = u; dashNow_ |= d; handNow_ |= h; }
@@ -89,9 +89,6 @@ void Game::frame(double now) {
     if (w < 16 || h < 16) return;
     if (w != W_ || h != H_) {
         W_ = w; H_ = h;
-        g_.free(scene_); g_.free(q1_); g_.free(blur_);
-        scene_ = g_.target(w, h, true); q1_ = g_.target(w / 4, h / 4, true); blur_ = g_.target(w / 12, h / 12, true);
-        sceneReady_ = false;
     }
     float dt = last_ > 0 ? float(now - last_) : 1 / 60.f, raw = dt;
     last_ = now;
@@ -107,23 +104,13 @@ void Game::frame(double now) {
         buzz(world_.hapticQueue); world_.hapticQueue = 0;
     }
     g_.drawCalls = 0;
-    if (!paused_ || !sceneReady_) {
-        world_.scene = scene_;
-        world_.draw(g_, W_, H_, clamp01(acc_ * 60));
-        g_.to(q1_); g_.draw(scene_, {0, 0, float(W_), float(H_)}, {0, 0, float(q1_.w), float(q1_.h)}, {}, Blend::None);
-        g_.to(blur_); g_.draw(q1_, {0, 0, float(q1_.w), float(q1_.h)}, {0, 0, float(blur_.w), float(blur_.h)}, {}, Blend::None);
-        sceneReady_ = true;
-    }
-    g_.to({});
-    ui_.backdrop(blur_, {1.f / W_, 1.f / H_});
+    world_.draw(g_, W_, H_, paused_ ? 1 : clamp01(acc_ * 60));
     noteT_ = std::max(0.f, noteT_ - dt);
     if (!paused_) {
-        g_.draw(scene_, {0, 0, float(W_), float(H_)}, {0, 0, float(W_), float(H_)}, {}, Blend::None);
         drawHud();
         if (set_.stats) drawStats();
     } else {
-        g_.clear({0, 0, 0, 1});
-        g_.draw(blur_, {0, 0, float(blur_.w), float(blur_.h)}, {0, 0, float(W_), float(H_)}, {.42f, .42f, .45f, 1}, Blend::None);
+        g_.fill({0, 0, float(W_), float(H_)}, pal::ink.alpha(.72f));   // світ просто темніє, без розмиття
         drawPause();
     }
     for (Finger& f : f_) f.pressed = false;
@@ -240,7 +227,7 @@ void Game::drawPause() {
     }
     float px = X + 236, pr = l.R - 4, py = l.T + 66; Rf p{px, py, pr - px, std::max(l.B - 2 - py, 270.f)};
     if (p.h > 304) p.h = 304;
-    ui_.panel(p, 14, .6f, true, false);
+    ui_.panel(p, 14, .6f);
     float a = p.x + 20, b = p.x + p.w - 20, tw = (b - a) / 3; static const char* TB[3] = {"Екран", "Звук", "Кнопки"};
     for (int i = 0; i < 3; ++i) {
         float cx = a + tw * (i + .5f); bool on = i == tab;

@@ -23,6 +23,16 @@ int main(int c, char** v) {
     if (!SDL_Init(SDL_INIT_VIDEO)) { std::printf("SDL: %s\n", SDL_GetError()); return 1; }
     SDL_Surface* s = SDL_CreateSurface(W, H, SDL_PIXELFORMAT_ARGB8888); SDL_Renderer* r = SDL_CreateSoftwareRenderer(s);
     static Game g; if (!g.init(r)) return 1;
+    if (c > 10) {   // біг з ударами: кадри для відео
+        World& w = g.world(); w.day.t = 300; w.setHero({590, 262}); g.select(Scythe); g.settings().stats = true; double q = 1; int N = std::atoi(v[9]); Vec2 dir[6] = {{1, 0}, {0, -1}, {-1, 0}, {0, 1}, {1, -.6f}, {-1, .5f}};
+        const float SX = (gIn.l + 73) * gScale, SY = H - (gIn.b + 68) * gScale; g.touch(1, Game::Phase::Begin, SX, SY);
+        for (int i = 0; i < N; ++i) {
+            Vec2 d = dir[(i / 40) % 6]; g.touch(1, Game::Phase::Move, SX + d.x * 45 * gScale, SY + d.y * 45 * gScale); w.stamina = 1; w.hearts = 5;
+            if (i % 44 == 12) g.touch(2, Game::Phase::Begin, W - (gIn.r + 49) * gScale, H - (gIn.b + 52) * gScale); if (i % 44 == 16) g.touch(2, Game::Phase::End, W - (gIn.r + 49) * gScale, H - (gIn.b + 52) * gScale);
+            q += 1 / 30.; g.frame(q); SDL_FlushRenderer(r); char n[32]; std::snprintf(n, sizeof n, "k%04d.bmp", i); SDL_SaveBMP(s, (pre + n).c_str());
+        }
+        return 0;
+    }
     if (c > 9) {   // ціла доба за кілька секунд: кадри для відео
         g.world().day.t = 300; g.world().setHero({505, 300}); double q = 1; int N = std::atoi(v[9]);
         for (int i = 0; i < N; ++i) {
@@ -51,6 +61,13 @@ int main(int c, char** v) {
     // удар косою біля ворога
     w.setHero({650, 226}); g.select(Scythe); g.keys({0, -1}, false, false, false); run(.05f); g.keys({}, false, false, false);
     g.touch(3, Game::Phase::Begin, R - 49 * P, B - 52 * P); run(.27f); shot("5_kosa"); g.touch(3, Game::Phase::End, R - 49 * P, B - 52 * P); run(.8f);
+    // удар на ходу: герой не спиняється, бігти й бити можна водночас двома пальцями
+    w.setHero({420, 330}); w.stamina = 1; g.select(Scythe);
+    g.touch(5, Game::Phase::Begin, L + 73 * P, B - 68 * P); g.touch(5, Game::Phase::Move, L + 73 * P + 45 * P, B - 68 * P); run(.4f);
+    Vec2 h0 = w.heroPos(); run(.3f); float free = (w.heroPos() - h0).len();
+    g.touch(6, Game::Phase::Begin, R - 49 * P, B - 52 * P); run(.05f); g.touch(6, Game::Phase::End, R - 49 * P, B - 52 * P);
+    h0 = w.heroPos(); run(.2f); shot("12_udar_na_khodu"); run(.1f); float hit = (w.heroPos() - h0).len(); std::printf("   за 0,3 с: біг %.1f, біг з ударом %.1f пікселів гри\n", free, hit);
+    check(hit > free * .7f, "під час удару герой біжить далі"); g.touch(5, Game::Phase::End, L, B); run(.6f);
     // біля краю мапи герой лишається в центрі
     w.setHero({254, 120}); run(.1f); shot("6_krai");
     // статистика, 120 кадрів
