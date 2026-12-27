@@ -1,7 +1,6 @@
 name: iOS
+# Лише вручну: збірка тільки після слова власника «Збирай» (див. CLAUDE.md)
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 concurrency:
   group: ios-${{ github.ref }}
